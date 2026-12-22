@@ -20,10 +20,14 @@
  * ads. It answers, caches for five minutes, and forgets.
  */
 
-import { route as authRoute } from "./auth.js";
+import { route as authRoute, bumpLimit } from "./auth.js";
 
 const MAX_QUERY = 300;
 const CACHE_SECONDS = 300;
+/* Searches allowed per address per hour before the provider is left alone. A
+   person searching steadily does not come close; a script spending the Brave
+   quota does. Cached answers are free and are not counted. */
+const SEARCH_LIMIT = 120;
 
 export default {
   async fetch(request, env, ctx) {
@@ -67,6 +71,19 @@ export default {
     );
     const cached = await cache.match(cacheKey);
     if (cached) return cached;
+
+    /* Nothing is cached for this query, so it is about to cost a provider call.
+       Limit per address, with the same helper the sign-in routes use. A missing
+       D1 binding or a database hiccup must not take search down, so a failure
+       here lets the request through. */
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    let limited = false;
+    try {
+      limited = !(await bumpLimit(env, "search:ip:" + ip, SEARCH_LIMIT, 3600));
+    } catch (err) {
+      limited = false;
+    }
+    if (limited) return json({ error: "rate_limited", retry_after: 3600 }, 429, cors);
 
     let results;
     let source;

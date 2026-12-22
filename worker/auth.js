@@ -263,7 +263,7 @@ async function currentUser(request, env) {
   return { id: row.id, email: row.email };
 }
 
-async function bumpLimit(env, key, limit, windowSec) {
+export async function bumpLimit(env, key, limit, windowSec) {
   const now = nowSec();
   const row = await env.DB.prepare("SELECT count, reset_at FROM rate_limits WHERE key = ?")
     .bind(key).first();
