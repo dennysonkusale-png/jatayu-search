@@ -788,6 +788,13 @@ var $ = function(s,r){ return (r||document).querySelector(s); };
 var $$ = function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
 function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function host(u){ try{ return new URL(u).hostname.replace(/^www\./,""); }catch(e){ return u; } }
+/* A result URL comes from a search provider, not from this page. Only http and
+   https may become a link: javascript:, data: and vbscript: would run in this
+   origin when clicked. */
+function safeUrl(u){
+  var s = String(u == null ? "" : u).trim();
+  return /^https?:\/\//i.test(s) ? s : "";
+}
 
 /* ============================ storage ============================ */
 function loadJSON(k,def){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
@@ -1101,9 +1108,13 @@ function fetchJSON(url, ms){
 }
 
 function stripHtml(s){
-  var d = document.createElement("div");
-  d.innerHTML = s || "";
-  return (d.textContent || "").replace(/\s+/g, " ").trim();
+  /* DOMParser builds an inert document: no scripts, no loads, no handlers. */
+  try{
+    var doc = new DOMParser().parseFromString(String(s || ""), "text/html");
+    return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+  }catch(e){
+    return String(s || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  }
 }
 
 /* If a proxy is configured it is the primary source, because it can reach a
@@ -1119,8 +1130,8 @@ function proxySearch(q){
     return r.results.map(function(hit){
       return {
         title: hit.title || hit.url,
-        url: hit.url,
-        source: hit.source || host(hit.url),
+        url: safeUrl(hit.url),
+        source: hit.source || host(safeUrl(hit.url)),
         type: hit.type || "web",
         snippet: hit.snippet || ""
       };
@@ -1365,9 +1376,9 @@ function renderResults(){
   if (isMedia) {
     list.innerHTML = '<div class="mediaGrid">' + out.map(function(r){
       var play = r.type === "video" ? '<span class="play">▶</span>' : "";
-      return '<a class="mediaTile" href="' + esc(r.url) + '" target="_blank" rel="noopener"' +
+      return '<a class="mediaTile" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener"' +
              ' title="' + esc(r.title) + '">' + play +
-             '<img src="' + esc(r.thumb) + '" alt="' + esc(r.title) + '" loading="lazy">' +
+             '<img src="' + esc(safeUrl(r.thumb)) + '" alt="' + esc(r.title) + '" loading="lazy">' +
              '<span class="cap">' + esc(r.title) + '</span></a>';
     }).join("") + '</div>';
     return;
@@ -1382,7 +1393,7 @@ function renderResults(){
     return '<article class="card">' +
       '<div class="meta"><span class="fav"></span><span>' + esc(r.source) + '</span>' +
       '<span>·</span><span>' + esc(host(r.url)) + '</span></div>' +
-      '<h3><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + '</a></h3>' +
+      '<h3><a href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + esc(r.title) + '</a></h3>' +
       '<p>' + esc(r.snippet) + '</p>' +
       '<div class="row">' + dist + dir + '</div>' +
     '</article>';
