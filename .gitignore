@@ -1,0 +1,12 @@
+# Wrangler's local secrets file. `wrangler dev` writes your API keys here;
+# it must never be committed. Production values belong in `wrangler secret put`.
+.dev.vars
+.dev.vars.*
+
+# Wrangler's local build output
+.wrangler/
+node_modules/
+
+# editor and OS noise
+.DS_Store
+*.log
