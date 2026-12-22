@@ -237,7 +237,7 @@ body.view-results select.lang{max-width:96px;padding:6px 6px;font-size:13px}
     <div class="warnbox" id="offlineBar" hidden role="status" aria-live="polite" style="margin:12px 0 0"></div>
     <!-- HOME -->
     <section id="home">
-      <h1 class="logo">Jatayu</h1>
+      <h1 class="logo">Jatayu<span style="font-size:.55rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;vertical-align:super;background:var(--accent);color:#fff;border-radius:999px;padding:2px 7px;margin-left:8px">Preview</span></h1>
       <p class="tag" data-i18n="tagline"></p>
 
       <form class="bar" id="searchForm" role="search">
@@ -895,7 +895,7 @@ function renderSwatches(){
   var fields=[["bg","Background"],["surface","Surface"],["text","Text"],["muted","Secondary"],["accent","Accent"],["border","Border"]];
   box.innerHTML = fields.map(function(f){
     return '<div class="swatchrow"><span>'+f[1]+'</span>'+
-      '<input type="color" data-k="'+f[0]+'" value="'+c[f[0]]+'" aria-label="'+f[1]+'"></div>';
+      '<input type="color" data-k="'+f[0]+'" value="'+esc(c[f[0]])+'" aria-label="'+f[1]+'"></div>';
   }).join("");
   $$('#swatches input[type=color]').forEach(function(inp){
     inp.addEventListener("input",function(){
@@ -1970,18 +1970,38 @@ function init(){
     setTimeout(function(){ URL.revokeObjectURL(a.href); },1000);
   });
   $("#importBtn").addEventListener("click",function(){ $("#importFile").click(); });
+  /* A theme file is made to be passed around, so every field in it is checked
+     before use: colours must be hex, numbers must be numbers, the position must
+     be one we know. Anything else is replaced rather than trusted. */
+  function safeColor(v, fallback){
+    var s = String(v == null ? "" : v).trim();
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : fallback;
+  }
+  function safeTheme(th){
+    if(!th || !th.colors || typeof th.colors !== "object") throw new Error("bad");
+    var bg = safeColor(th.colors.bg, "");
+    if(!bg) throw new Error("bad");
+    var b = (th.background && typeof th.background === "object") ? th.background : {};
+    var dim = Number(b.dim); if(!isFinite(dim) || dim < 0 || dim > 100) dim = 45;
+    var blur = Number(b.blur); if(!isFinite(blur) || blur < 0 || blur > 40) blur = 0;
+    var mode = ["light","dark","system"].indexOf(th.mode) >= 0 ? th.mode : "system";
+    var preset = (typeof th.preset === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(th.preset)) ? th.preset : "custom";
+    var pos = ["center","top","bottom","left","right"].indexOf(b.position) >= 0 ? b.position : "center";
+    return { version:1, mode:mode, preset:preset,
+      colors:{ bg:bg,
+        surface:safeColor(th.colors.surface, bg),
+        text:safeColor(th.colors.text, "#000000"),
+        muted:safeColor(th.colors.muted, safeColor(th.colors.text, "#555555")),
+        accent:safeColor(th.colors.accent, "#1f6feb"),
+        border:safeColor(th.colors.border, bg) },
+      background:{ kind: b.kind === "image" ? "image" : "color", dim:dim, blur:blur, position:pos } };
+  }
   $("#importFile").addEventListener("change",function(){
     var f=this.files && this.files[0]; if(!f) return;
     var fr=new FileReader();
     fr.onload=function(){
       try{
-        var th=JSON.parse(fr.result);
-        if(!th || !th.colors || !th.colors.bg) throw new Error("bad");
-        state.theme={version:1,mode:th.mode||"system",preset:th.preset||"custom",
-          colors:{bg:th.colors.bg,surface:th.colors.surface||th.colors.bg,text:th.colors.text||"#000",
-                  muted:th.colors.muted||th.colors.text||"#555",accent:th.colors.accent||"#1f6feb",
-                  border:th.colors.border||th.colors.bg},
-          background:th.background||{kind:"color",dim:45,blur:0,position:"center"}};
+        state.theme = safeTheme(JSON.parse(fr.result));
         applyTheme();
       }catch(e){ alert("That file is not a valid Jatayu theme."); }
     };
